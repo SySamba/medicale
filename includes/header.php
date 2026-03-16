@@ -2,7 +2,11 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#7AC143">
+    <meta name="description" content="Medical Distribution - Plateforme de gestion">
+    <link rel="manifest" href="<?php echo BASE_URL; ?>manifest.json">
+    <link rel="apple-touch-icon" href="<?php echo BASE_URL; ?>assets/images/icon-192.png">
     <title><?php echo isset($page_title) ? $page_title . ' - ' : ''; ?>Medical Distribution</title>
     
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
@@ -33,11 +37,11 @@
                     <i class="far fa-bell"></i>
                     <span class="badge badge-warning navbar-badge" id="notif-count">0</span>
                 </a>
-                <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
+                <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right" style="max-height: 400px; overflow-y: auto;">
                     <span class="dropdown-item dropdown-header">Notifications</span>
                     <div class="dropdown-divider"></div>
                     <div id="notification-list">
-                        <a href="#" class="dropdown-item text-center text-muted">Aucune notification</a>
+                        <a href="#" class="dropdown-item text-center text-muted">Chargement...</a>
                     </div>
                 </div>
             </li>

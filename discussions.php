@@ -157,6 +157,22 @@ include 'includes/header.php';
     border-right: 1px solid #dee2e6;
     overflow-y: auto;
 }
+@media (max-width: 768px) {
+    .chat-container {
+        height: calc(100vh - 100px);
+        flex-direction: column;
+    }
+    .chat-sidebar {
+        width: 100%;
+        height: auto;
+        max-height: 40vh;
+        border-right: none;
+        border-bottom: 1px solid #dee2e6;
+    }
+    .chat-main {
+        height: 60vh !important;
+    }
+}
 .chat-main {
     flex: 1;
     display: flex;
