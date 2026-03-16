@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#7AC143">
     <meta name="description" content="Medical Distribution - Plateforme de gestion">
     <link rel="manifest" href="<?php echo BASE_URL; ?>manifest.json">
+    <link rel="icon" type="image/x-icon" href="<?php echo BASE_URL; ?>favicon.ico">
     <link rel="apple-touch-icon" href="<?php echo BASE_URL; ?>assets/images/icon-192.png">
     <title><?php echo isset($page_title) ? $page_title . ' - ' : ''; ?>Medical Distribution</title>
     
