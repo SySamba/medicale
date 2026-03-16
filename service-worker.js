@@ -1,13 +1,8 @@
 const CACHE_NAME = 'medical-distribution-v1';
 const urlsToCache = [
-  '/Medicale/',
-  '/Medicale/index.php',
-  '/Medicale/login.php',
-  '/Medicale/discussions.php',
-  '/Medicale/assets/css/style.css',
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
-  'https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
+  '/',
+  '/index.php',
+  '/login.php'
 ];
 
 self.addEventListener('install', event => {
@@ -15,9 +10,12 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME)
       .then(cache => {
         console.log('Cache ouvert');
-        return cache.addAll(urlsToCache);
+        return cache.addAll(urlsToCache).catch(err => {
+          console.log('Erreur cache:', err);
+        });
       })
   );
+  self.skipWaiting();
 });
 
 self.addEventListener('fetch', event => {
