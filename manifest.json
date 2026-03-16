@@ -2,7 +2,7 @@
   "name": "Medical Distribution",
   "short_name": "MedDistrib",
   "description": "Plateforme de gestion Medical Distribution",
-  "start_url": "/Medicale/index.php",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#7AC143",

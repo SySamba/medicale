@@ -55,7 +55,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#7AC143">
+    <meta name="description" content="Medical Distribution - Plateforme de gestion">
+    <link rel="manifest" href="<?php echo BASE_URL; ?>manifest.json">
+    <link rel="apple-touch-icon" href="<?php echo BASE_URL; ?>assets/images/icon-192.png">
     <title>Connexion - Medical Distribution</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -112,5 +116,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('<?php echo BASE_URL; ?>service-worker.js')
+                .then(registration => {
+                    console.log('Service Worker enregistré:', registration.scope);
+                })
+                .catch(error => {
+                    console.log('Erreur Service Worker:', error);
+                });
+        });
+    }
+
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        
+        const installBanner = document.createElement('div');
+        installBanner.id = 'install-banner';
+        installBanner.style.cssText = 'position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #7AC143; color: white; padding: 15px 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.2); z-index: 9999; display: flex; align-items: center; gap: 15px; max-width: 90%; flex-wrap: wrap; justify-content: center;';
+        installBanner.innerHTML = `
+            <i class="fas fa-mobile-alt fa-2x"></i>
+            <div style="flex: 1; min-width: 200px;">
+                <strong>Installer l'application</strong><br>
+                <small>Accédez rapidement à Medical Distribution</small>
+            </div>
+            <button id="install-btn" style="background: white; color: #7AC143; border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer; font-weight: bold;">Installer</button>
+            <button id="dismiss-btn" style="background: transparent; color: white; border: 1px solid white; padding: 8px 16px; border-radius: 5px; cursor: pointer;">Plus tard</button>
+        `;
+        document.body.appendChild(installBanner);
+        
+        document.getElementById('install-btn').addEventListener('click', () => {
+            installBanner.style.display = 'none';
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then((choiceResult) => {
+                if (choiceResult.outcome === 'accepted') {
+                    console.log('Installation acceptée');
+                }
+                deferredPrompt = null;
+            });
+        });
+        
+        document.getElementById('dismiss-btn').addEventListener('click', () => {
+            installBanner.style.display = 'none';
+        });
+    });
+
+    window.addEventListener('appinstalled', () => {
+        console.log('Application installée avec succès');
+        const banner = document.getElementById('install-banner');
+        if (banner) banner.remove();
+    });
+    </script>
 </body>
 </html>
