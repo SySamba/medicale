@@ -1,5 +1,6 @@
 <?php
 require_once '../config/config.php';
+requireLoginAPI();
 
 header('Content-Type: application/json');
 
@@ -18,13 +19,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mark_read'])) {
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mark_all_read'])) {
+    $db->query("UPDATE notifications SET lu = TRUE WHERE user_id = ? AND lu = FALSE", [$user_id]);
+    echo json_encode(['success' => true]);
+    exit;
+}
+
 $unread_count = $db->query(
     "SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND lu = FALSE",
     [$user_id]
 )->fetch()['count'];
 
 $notifications = $db->query(
-    "SELECT * FROM notifications WHERE user_id = ? ORDER BY date_creation DESC LIMIT 10",
+    "SELECT * FROM notifications WHERE user_id = ? AND lu = FALSE ORDER BY date_creation DESC LIMIT 10",
     [$user_id]
 )->fetchAll();
 

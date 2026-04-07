@@ -1,6 +1,6 @@
 <?php
 require_once '../config/config.php';
-requireLogin();
+requireLoginAPI();
 
 header('Content-Type: application/json');
 
@@ -68,6 +68,12 @@ $db->query(
 );
 
 $message_id = $db->lastInsertId();
+
+$db->query("
+    UPDATE chat_channel_members 
+    SET derniere_lecture = NOW() 
+    WHERE channel_id = ? AND user_id = ?
+", [$channel_id, $user_id]);
 
 $channel_members = $db->query(
     "SELECT user_id FROM chat_channel_members WHERE channel_id = ? AND user_id != ?",

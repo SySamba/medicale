@@ -12,6 +12,20 @@ RewriteRule ^(.*)$ index.php [L]
     Header set X-Content-Type-Options "nosniff"
     Header set X-Frame-Options "SAMEORIGIN"
     Header set X-XSS-Protection "1; mode=block"
+    
+    # Disable caching for PHP files - CRITICAL for session management
+    <FilesMatch "\.(php)$">
+        Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0, private"
+        Header set Pragma "no-cache"
+        Header set Expires "Mon, 26 Jul 1997 05:00:00 GMT"
+        Header set Vary "Cookie"
+    </FilesMatch>
+    
+    # Disable caching for HTML
+    <FilesMatch "\.(html|htm)$">
+        Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0, private"
+        Header set Pragma "no-cache"
+    </FilesMatch>
 </IfModule>
 
 # Disable directory browsing

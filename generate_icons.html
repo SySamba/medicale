@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur d'icônes PWA</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #7AC143;
+            text-align: center;
+        }
+        .instructions {
+            background: #e8f5e9;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        button {
+            background: #7AC143;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            display: block;
+            margin: 20px auto;
+        }
+        button:hover {
+            background: #6ab033;
+        }
+        .preview {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+        .icon-preview {
+            text-align: center;
+        }
+        canvas {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .success {
+            background: #4caf50;
+            color: white;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Générateur d'icônes PWA</h1>
+        
+        <div class="instructions">
+            <h3>Instructions:</h3>
+            <ol>
+                <li>Cliquez sur le bouton ci-dessous pour générer les icônes</li>
+                <li>Les icônes seront créées automatiquement à partir du logo</li>
+                <li>Téléchargez chaque icône en cliquant dessus avec le bouton droit → "Enregistrer l'image sous..."</li>
+                <li>Sauvegardez-les dans le dossier <code>assets/images/</code> avec les noms appropriés</li>
+            </ol>
+        </div>
+
+        <button onclick="generateIcons()">Générer les icônes</button>
+
+        <div class="preview" id="preview"></div>
+        <div class="success" id="success">✅ Icônes générées avec succès! Cliquez droit sur chaque icône pour la télécharger.</div>
+    </div>
+
+    <script>
+        const sizes = [
+            { size: 72, name: 'icon-72.png' },
+            { size: 96, name: 'icon-96.png' },
+            { size: 128, name: 'icon-128.png' },
+            { size: 144, name: 'icon-144.png' },
+            { size: 152, name: 'icon-152.png' },
+            { size: 192, name: 'icon-192.png' },
+            { size: 384, name: 'icon-384.png' },
+            { size: 512, name: 'icon-512.png' }
+        ];
+
+        function generateIcons() {
+            const preview = document.getElementById('preview');
+            preview.innerHTML = '';
+
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = function() {
+                sizes.forEach(({ size, name }) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+
+                    ctx.fillStyle = '#7AC143';
+                    ctx.fillRect(0, 0, size, size);
+
+                    const padding = size * 0.1;
+                    const imgSize = size - (padding * 2);
+                    
+                    ctx.drawImage(img, padding, padding, imgSize, imgSize);
+
+                    const container = document.createElement('div');
+                    container.className = 'icon-preview';
+                    
+                    const downloadCanvas = canvas.cloneNode(true);
+                    downloadCanvas.getContext('2d').drawImage(canvas, 0, 0);
+                    downloadCanvas.style.width = '150px';
+                    downloadCanvas.style.height = '150px';
+                    
+                    const label = document.createElement('p');
+                    label.textContent = `${size}x${size}`;
+                    label.style.marginTop = '10px';
+                    label.style.fontWeight = 'bold';
+
+                    const downloadBtn = document.createElement('a');
+                    downloadBtn.textContent = `📥 ${name}`;
+                    downloadBtn.href = canvas.toDataURL('image/png');
+                    downloadBtn.download = name;
+                    downloadBtn.style.display = 'block';
+                    downloadBtn.style.marginTop = '5px';
+                    downloadBtn.style.color = '#7AC143';
+                    downloadBtn.style.textDecoration = 'none';
+
+                    container.appendChild(downloadCanvas);
+                    container.appendChild(label);
+                    container.appendChild(downloadBtn);
+                    preview.appendChild(container);
+                });
+
+                document.getElementById('success').style.display = 'block';
+            };
+
+            img.onerror = function() {
+                alert('Erreur: Impossible de charger logo.png. Assurez-vous que le fichier existe.');
+            };
+
+            img.src = 'logo.png';
+        }
+    </script>
+</body>
+</html>

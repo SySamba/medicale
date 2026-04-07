@@ -1,6 +1,6 @@
 <?php
 require_once '../config/config.php';
-requireLogin();
+requireLoginAPI();
 
 header('Content-Type: application/json');
 

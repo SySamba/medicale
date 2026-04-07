@@ -22,6 +22,9 @@ if ($role === 'administrateur' || $role === 'responsable') {
     
     $stmt = $db->query("SELECT COUNT(*) as total FROM reunions WHERE date_reunion >= NOW()");
     $stats['reunions_a_venir'] = $stmt->fetch()['total'];
+    
+    $stmt = $db->query("SELECT COUNT(*) as total FROM users WHERE statut = 'actif'");
+    $stats['total_utilisateurs'] = $stmt->fetch()['total'];
 } else {
     $stmt = $db->query("SELECT COUNT(*) as total FROM taches WHERE assigne_a = ? AND statut != 'termine'", [$user_id]);
     $stats['taches_actives'] = $stmt->fetch()['total'];
@@ -32,10 +35,8 @@ if ($role === 'administrateur' || $role === 'responsable') {
     $stmt = $db->query("SELECT COUNT(*) as total FROM taches WHERE assigne_a = ? AND date_limite < CURDATE() AND statut != 'termine'", [$user_id]);
     $stats['taches_retard'] = $stmt->fetch()['total'];
     
-    $stmt = $db->query("SELECT COUNT(DISTINCT r.id) as total FROM reunions r 
-                        INNER JOIN reunion_participants rp ON r.id = rp.reunion_id 
-                        WHERE rp.user_id = ? AND r.date_reunion >= NOW()", [$user_id]);
-    $stats['reunions_a_venir'] = $stmt->fetch()['total'];
+    $stmt = $db->query("SELECT COUNT(*) as total FROM taches WHERE assigne_a = ?", [$user_id]);
+    $stats['total_mes_taches'] = $stmt->fetch()['total'];
 }
 
 if ($role === 'administrateur' || $role === 'responsable') {
@@ -57,15 +58,17 @@ if ($role === 'administrateur' || $role === 'responsable') {
     ", [$user_id])->fetchAll();
 }
 
-$reunions_prochaines = $db->query("
-    SELECT r.* 
-    FROM reunions r
-    " . ($role !== 'administrateur' && $role !== 'responsable' ? 
-        "INNER JOIN reunion_participants rp ON r.id = rp.reunion_id WHERE rp.user_id = $user_id AND" : "WHERE") . "
-    r.date_reunion >= NOW() 
-    ORDER BY r.date_reunion ASC 
-    LIMIT 5
-")->fetchAll();
+if (hasPermission('view_all_meetings')) {
+    $reunions_prochaines = $db->query("
+        SELECT r.* 
+        FROM reunions r
+        WHERE r.date_reunion >= NOW() 
+        ORDER BY r.date_reunion ASC 
+        LIMIT 5
+    ")->fetchAll();
+} else {
+    $reunions_prochaines = [];
+}
 
 $taches_par_statut = $db->query("
     SELECT statut, COUNT(*) as count 
@@ -148,6 +151,24 @@ include 'includes/header.php';
                 </div>
             </div>
 
+            <?php if (hasPermission('view_all_meetings')): ?>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-purple">
+                    <div class="inner">
+                        <h3><?php echo $stats['taches_terminees_aujourdhui']; ?></h3>
+                        <p>Terminées aujourd'hui</p>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-clipboard-check"></i>
+                    </div>
+                    <a href="taches.php?statut=termine" class="small-box-footer">
+                        Voir plus <i class="fas fa-arrow-circle-right"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
             <div class="col-lg-3 col-6">
                 <div class="small-box bg-primary">
                     <div class="inner">
@@ -162,6 +183,39 @@ include 'includes/header.php';
                     </a>
                 </div>
             </div>
+            
+            <?php if (hasPermission('manage_users')): ?>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-secondary">
+                    <div class="inner">
+                        <h3><?php echo $stats['total_utilisateurs']; ?></h3>
+                        <p>Utilisateurs actifs</p>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-users"></i>
+                    </div>
+                    <a href="utilisateurs.php" class="small-box-footer">
+                        Voir plus <i class="fas fa-arrow-circle-right"></i>
+                    </a>
+                </div>
+            </div>
+            <?php endif; ?>
+            <?php else: ?>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-primary">
+                    <div class="inner">
+                        <h3><?php echo $stats['total_mes_taches']; ?></h3>
+                        <p>Total de mes tâches</p>
+                    </div>
+                    <div class="icon">
+                        <i class="fas fa-list-check"></i>
+                    </div>
+                    <a href="taches.php" class="small-box-footer">
+                        Voir plus <i class="fas fa-arrow-circle-right"></i>
+                    </a>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
 
         <div class="row">
@@ -261,6 +315,7 @@ include 'includes/header.php';
                 </div>
             </div>
 
+            <?php if (hasPermission('view_all_meetings')): ?>
             <div class="col-lg-5">
                 <div class="card">
                     <div class="card-header">
@@ -309,6 +364,29 @@ include 'includes/header.php';
                     </div>
                 </div>
             </div>
+            <?php else: ?>
+            <div class="col-lg-5">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-graduation-cap"></i> Mes formations</h3>
+                        <div class="card-tools">
+                            <a href="formations.php" class="btn btn-sm btn-primary">
+                                <i class="fas fa-eye"></i> Voir tout
+                            </a>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="text-center text-muted py-4">
+                            <i class="fas fa-book-reader fa-3x mb-3"></i><br>
+                            <p>Consultez vos formations disponibles</p>
+                            <a href="formations.php" class="btn btn-primary btn-sm">
+                                <i class="fas fa-arrow-right"></i> Accéder aux formations
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 </section>

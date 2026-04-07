@@ -2,20 +2,20 @@
 require_once 'config/config.php';
 requireLogin();
 
+if (!hasPermission('view_all_absences')) {
+    setFlashMessage('Accès non autorisé', 'error');
+    redirect('index.php');
+}
+
 $page_title = 'Gestion des absences et retards';
 $db = new Database();
 $user_id = $_SESSION['user_id'];
-$is_admin = hasRole('administrateur');
-
-if (!$is_admin) {
-    setFlashMessage('Accès non autorisé. Seuls les administrateurs peuvent gérer les absences et retards.', 'error');
-    redirect('index.php');
-}
+$is_admin = hasPermission('manage_absences');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
     
-    if ($action === 'create_absence' && $is_admin) {
+    if ($action === 'create_absence' && hasPermission('manage_absences')) {
         $absence_user_id = (int)$_POST['user_id'];
         $type = sanitize($_POST['type']);
         $date_debut = sanitize($_POST['date_debut']);
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         redirect('absences.php');
     }
     
-    if ($action === 'approve_absence' && $is_admin) {
+    if ($action === 'approve_absence' && hasPermission('manage_absences')) {
         $absence_id = (int)$_POST['absence_id'];
         $statut = sanitize($_POST['statut']);
         $commentaire = sanitize($_POST['commentaire'] ?? '');
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         redirect('absences.php');
     }
     
-    if ($action === 'create_retard' && $is_admin) {
+    if ($action === 'create_retard' && hasPermission('manage_absences')) {
         $retard_user_id = (int)$_POST['user_id'];
         $date_retard = sanitize($_POST['date_retard']);
         $heure_arrivee = sanitize($_POST['heure_arrivee']);
@@ -163,6 +163,80 @@ if ($is_admin) {
     $users_list = $db->query("SELECT id, nom, prenom FROM users WHERE statut = 'actif' ORDER BY nom, prenom")->fetchAll();
 }
 
+// === AUTO-DETECTION DES PRESENCES DU JOUR ===
+$today = date('Y-m-d');
+$presences_jour = [];
+
+if ($is_admin) {
+    // Tous les utilisateurs actifs
+    $all_active_users = $db->query("
+        SELECT id, nom, prenom, role 
+        FROM users 
+        WHERE statut = 'actif' 
+        ORDER BY nom, prenom
+    ")->fetchAll();
+    
+    foreach ($all_active_users as $u) {
+        $user_status = [
+            'id' => $u['id'],
+            'nom' => $u['nom'],
+            'prenom' => $u['prenom'],
+            'role' => $u['role'],
+            'statut' => 'absent',
+            'detail' => 'Non présent',
+            'badge_class' => 'danger'
+        ];
+        
+        // Vérifier si l'utilisateur a une absence approuvée aujourd'hui
+        $absence_today = $db->query("
+            SELECT type FROM absences 
+            WHERE user_id = ? AND statut = 'approuve' 
+            AND date_debut <= ? AND date_fin >= ?
+        ", [$u['id'], $today, $today])->fetch();
+        
+        if ($absence_today) {
+            $type_labels = ['conge' => 'En congé', 'maladie' => 'Maladie', 'formation' => 'En formation', 'autre' => 'Autre absence'];
+            $user_status['statut'] = 'en_conge';
+            $user_status['detail'] = $type_labels[$absence_today['type']] ?? 'Absent (justifié)';
+            $user_status['badge_class'] = 'info';
+        } else {
+            // Vérifier si l'utilisateur a un retard aujourd'hui (= il est venu mais en retard)
+            $retard_today = $db->query("
+                SELECT duree_minutes, heure_arrivee FROM retards 
+                WHERE user_id = ? AND date_retard = ?
+            ", [$u['id'], $today])->fetch();
+            
+            if ($retard_today) {
+                $user_status['statut'] = 'en_retard';
+                $user_status['detail'] = 'Arrivé à ' . date('H:i', strtotime($retard_today['heure_arrivee'])) . ' (+' . $retard_today['duree_minutes'] . ' min)';
+                $user_status['badge_class'] = 'warning';
+            } else {
+                // Vérifier si l'utilisateur a complété des tâches ou envoyé des messages aujourd'hui
+                $activity = $db->query("
+                    SELECT 
+                        (SELECT COUNT(*) FROM taches WHERE assigne_a = ? AND DATE(date_modification) = ?) +
+                        (SELECT COUNT(*) FROM chat_messages WHERE user_id = ? AND DATE(date_creation) = ?) as total_activity
+                ", [$u['id'], $today, $u['id'], $today])->fetch();
+                
+                if ($activity && $activity['total_activity'] > 0) {
+                    $user_status['statut'] = 'present';
+                    $user_status['detail'] = 'Présent (actif)';
+                    $user_status['badge_class'] = 'success';
+                }
+                // Sinon reste 'absent' par défaut
+            }
+        }
+        
+        $presences_jour[] = $user_status;
+    }
+    
+    // Compter les stats du jour
+    $stats['presents_aujourdhui'] = count(array_filter($presences_jour, fn($p) => $p['statut'] === 'present'));
+    $stats['absents_aujourdhui'] = count(array_filter($presences_jour, fn($p) => $p['statut'] === 'absent'));
+    $stats['en_retard_aujourdhui'] = count(array_filter($presences_jour, fn($p) => $p['statut'] === 'en_retard'));
+    $stats['en_conge_aujourdhui'] = count(array_filter($presences_jour, fn($p) => $p['statut'] === 'en_conge'));
+}
+
 include 'includes/header.php';
 ?>
 
@@ -184,50 +258,53 @@ include 'includes/header.php';
 
 <section class="content">
     <div class="container-fluid">
+        <?php if ($is_admin): ?>
         <div class="row mb-3">
-            <?php if ($is_admin): ?>
-                <div class="col-md-4">
-                    <div class="small-box bg-warning">
-                        <div class="inner">
-                            <h3><?php echo $stats['absences_en_attente']; ?></h3>
-                            <p>Demandes en attente</p>
-                        </div>
-                        <div class="icon">
-                            <i class="fas fa-clock"></i>
-                        </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-success">
+                    <div class="inner">
+                        <h3><?php echo $stats['presents_aujourdhui'] ?? 0; ?></h3>
+                        <p>Présents aujourd'hui</p>
                     </div>
+                    <div class="icon"><i class="fas fa-user-check"></i></div>
                 </div>
-                <div class="col-md-4">
-                    <div class="small-box bg-info">
-                        <div class="inner">
-                            <h3><?php echo $stats['absences_ce_mois']; ?></h3>
-                            <p>Absences ce mois</p>
-                        </div>
-                        <div class="icon">
-                            <i class="fas fa-calendar-alt"></i>
-                        </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-danger">
+                    <div class="inner">
+                        <h3><?php echo $stats['absents_aujourdhui'] ?? 0; ?></h3>
+                        <p>Absents aujourd'hui</p>
                     </div>
+                    <div class="icon"><i class="fas fa-user-times"></i></div>
                 </div>
-                <div class="col-md-4">
-                    <div class="small-box bg-danger">
-                        <div class="inner">
-                            <h3><?php echo $stats['retards_ce_mois']; ?></h3>
-                            <p>Retards ce mois</p>
-                        </div>
-                        <div class="icon">
-                            <i class="fas fa-exclamation-triangle"></i>
-                        </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-warning">
+                    <div class="inner">
+                        <h3><?php echo $stats['en_retard_aujourdhui'] ?? 0; ?></h3>
+                        <p>En retard aujourd'hui</p>
                     </div>
+                    <div class="icon"><i class="fas fa-clock"></i></div>
                 </div>
-            <?php endif; ?>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="small-box bg-info">
+                    <div class="inner">
+                        <h3><?php echo $stats['en_conge_aujourdhui'] ?? 0; ?></h3>
+                        <p>En congé/formation</p>
+                    </div>
+                    <div class="icon"><i class="fas fa-plane"></i></div>
+                </div>
+            </div>
         </div>
+        <?php endif; ?>
 
         <div class="row mb-3">
             <div class="col-md-12">
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newAbsenceModal">
                     <i class="fas fa-plus"></i> Nouvelle demande d'absence
                 </button>
-                <?php if ($is_admin): ?>
+                <?php if (hasPermission('manage_absences')): ?>
                     <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#newRetardModal">
                         <i class="fas fa-clock"></i> Enregistrer un retard
                     </button>
@@ -235,7 +312,7 @@ include 'includes/header.php';
             </div>
         </div>
 
-        <?php if ($is_admin): ?>
+        <?php if (hasPermission('manage_absences')): ?>
         <div class="card mb-3">
             <div class="card-body">
                 <form method="GET" id="filterForm" class="row g-3">
@@ -280,9 +357,22 @@ include 'includes/header.php';
         <?php endif; ?>
 
         <ul class="nav nav-tabs" id="absenceTabs" role="tablist">
+            <?php if ($is_admin): ?>
             <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="absences-tab" data-bs-toggle="tab" data-bs-target="#absences" type="button">
+                <button class="nav-link active" id="presences-tab" data-bs-toggle="tab" data-bs-target="#presences" type="button">
+                    <i class="fas fa-users"></i> Présences du jour
+                    <?php if (($stats['absents_aujourdhui'] ?? 0) > 0): ?>
+                        <span class="badge bg-danger"><?php echo $stats['absents_aujourdhui']; ?></span>
+                    <?php endif; ?>
+                </button>
+            </li>
+            <?php endif; ?>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link <?php echo !$is_admin ? 'active' : ''; ?>" id="absences-tab" data-bs-toggle="tab" data-bs-target="#absences" type="button">
                     <i class="fas fa-calendar-alt"></i> Absences
+                    <?php if (($stats['absences_en_attente'] ?? 0) > 0): ?>
+                        <span class="badge bg-warning"><?php echo $stats['absences_en_attente']; ?></span>
+                    <?php endif; ?>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -293,7 +383,59 @@ include 'includes/header.php';
         </ul>
 
         <div class="tab-content" id="absenceTabContent">
-            <div class="tab-pane fade show active" id="absences" role="tabpanel">
+            <?php if ($is_admin): ?>
+            <div class="tab-pane fade show active" id="presences" role="tabpanel">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h3 class="card-title"><i class="fas fa-users"></i> Suivi des présences - <?php echo date('d/m/Y'); ?></h3>
+                        <small class="text-muted">Détection automatique basée sur l'activité</small>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Collaborateur</th>
+                                        <th>Rôle</th>
+                                        <th>Statut</th>
+                                        <th>Détail</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($presences_jour as $presence): ?>
+                                        <tr class="<?php echo $presence['statut'] === 'absent' ? 'table-danger' : ($presence['statut'] === 'en_retard' ? 'table-warning' : ''); ?>">
+                                            <td><strong><?php echo htmlspecialchars($presence['prenom'] . ' ' . $presence['nom']); ?></strong></td>
+                                            <td><span class="badge badge-secondary"><?php echo ucfirst($presence['role']); ?></span></td>
+                                            <td>
+                                                <span class="badge badge-<?php echo $presence['badge_class']; ?>">
+                                                    <?php 
+                                                    $statut_icons = ['present' => 'fa-check-circle', 'absent' => 'fa-times-circle', 'en_retard' => 'fa-clock', 'en_conge' => 'fa-plane'];
+                                                    $statut_labels = ['present' => 'Présent', 'absent' => 'Absent', 'en_retard' => 'En retard', 'en_conge' => 'En congé'];
+                                                    ?>
+                                                    <i class="fas <?php echo $statut_icons[$presence['statut']]; ?>"></i>
+                                                    <?php echo $statut_labels[$presence['statut']]; ?>
+                                                </span>
+                                            </td>
+                                            <td><?php echo htmlspecialchars($presence['detail']); ?></td>
+                                            <td>
+                                                <?php if ($presence['statut'] === 'absent'): ?>
+                                                    <button class="btn btn-sm btn-outline-primary" onclick="quickAbsence(<?php echo $presence['id']; ?>, '<?php echo addslashes($presence['prenom'] . ' ' . $presence['nom']); ?>')" title="Enregistrer une absence">
+                                                        <i class="fas fa-calendar-plus"></i> Justifier
+                                                    </button>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <div class="tab-pane fade <?php echo !$is_admin ? 'show active' : ''; ?>" id="absences" role="tabpanel">
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title"><i class="fas fa-calendar-alt"></i> Liste des absences</h3>
@@ -303,7 +445,7 @@ include 'includes/header.php';
                             <table class="table table-hover">
                                 <thead>
                                     <tr>
-                                        <?php if ($is_admin): ?>
+                                        <?php if (hasPermission('manage_absences')): ?>
                                             <th>Employé</th>
                                         <?php endif; ?>
                                         <th>Type</th>
@@ -318,12 +460,12 @@ include 'includes/header.php';
                                 <tbody>
                                     <?php if (empty($absences)): ?>
                                         <tr>
-                                            <td colspan="<?php echo $is_admin ? 8 : 7; ?>" class="text-center text-muted">Aucune absence enregistrée</td>
+                                            <td colspan="<?php echo hasPermission('manage_absences') ? 8 : 7; ?>" class="text-center text-muted">Aucune absence enregistrée</td>
                                         </tr>
                                     <?php else: ?>
                                         <?php foreach ($absences as $absence): ?>
                                             <tr>
-                                                <?php if ($is_admin): ?>
+                                                <?php if (hasPermission('manage_absences')): ?>
                                                     <td>
                                                         <strong><?php echo htmlspecialchars($absence['prenom'] . ' ' . $absence['nom']); ?></strong>
                                                     </td>
@@ -392,7 +534,7 @@ include 'includes/header.php';
                             <table class="table table-hover">
                                 <thead>
                                     <tr>
-                                        <?php if ($is_admin): ?>
+                                        <?php if (hasPermission('manage_absences')): ?>
                                             <th>Employé</th>
                                         <?php endif; ?>
                                         <th>Date</th>
@@ -400,7 +542,7 @@ include 'includes/header.php';
                                         <th>Durée</th>
                                         <th>Motif</th>
                                         <th>Justifié</th>
-                                        <?php if ($is_admin): ?>
+                                        <?php if (hasPermission('manage_absences')): ?>
                                             <th>Enregistré par</th>
                                         <?php endif; ?>
                                     </tr>
@@ -408,12 +550,12 @@ include 'includes/header.php';
                                 <tbody>
                                     <?php if (empty($retards)): ?>
                                         <tr>
-                                            <td colspan="<?php echo $is_admin ? 7 : 5; ?>" class="text-center text-muted">Aucun retard enregistré</td>
+                                            <td colspan="<?php echo hasPermission('manage_absences') ? 7 : 5; ?>" class="text-center text-muted">Aucun retard enregistré</td>
                                         </tr>
                                     <?php else: ?>
                                         <?php foreach ($retards as $retard): ?>
                                             <tr>
-                                                <?php if ($is_admin): ?>
+                                                <?php if (hasPermission('manage_absences')): ?>
                                                     <td>
                                                         <strong><?php echo htmlspecialchars($retard['prenom'] . ' ' . $retard['nom']); ?></strong>
                                                     </td>
@@ -431,7 +573,7 @@ include 'includes/header.php';
                                                         <span class="badge badge-danger"><i class="fas fa-times"></i> Non</span>
                                                     <?php endif; ?>
                                                 </td>
-                                                <?php if ($is_admin): ?>
+                                                <?php if (hasPermission('manage_absences')): ?>
                                                     <td>
                                                         <small><?php echo htmlspecialchars($retard['enregistreur_prenom'] . ' ' . $retard['enregistreur_nom']); ?></small>
                                                     </td>
@@ -624,6 +766,21 @@ function approveAbsence(absenceId, statut) {
     document.getElementById('approve_statut').value = statut;
     
     const modal = new bootstrap.Modal(document.getElementById('approveAbsenceModal'));
+    modal.show();
+}
+
+function quickAbsence(userId, userName) {
+    const today = new Date().toISOString().split('T')[0];
+    const absenceModal = document.querySelector('#newAbsenceModal');
+    const userSelect = absenceModal.querySelector('select[name="user_id"]');
+    const dateDebut = absenceModal.querySelector('input[name="date_debut"]');
+    const dateFin = absenceModal.querySelector('input[name="date_fin"]');
+    
+    if (userSelect) userSelect.value = userId;
+    if (dateDebut) dateDebut.value = today;
+    if (dateFin) dateFin.value = today;
+    
+    const modal = new bootstrap.Modal(absenceModal);
     modal.show();
 }
 <?php endif; ?>

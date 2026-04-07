@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Effacer le cache - Medical Distribution</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #7AC143;
+            text-align: center;
+        }
+        .step {
+            background: #e8f5e9;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            border-left: 4px solid #7AC143;
+        }
+        .step h3 {
+            margin-top: 0;
+            color: #7AC143;
+        }
+        button {
+            background: #7AC143;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            display: block;
+            margin: 20px auto;
+            width: 100%;
+        }
+        button:hover {
+            background: #6ab033;
+        }
+        .warning {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+            color: #856404;
+        }
+        .success {
+            background: #d4edda;
+            border-left-color: #28a745;
+            color: #155724;
+            display: none;
+        }
+        code {
+            background: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Résolution des problèmes de session</h1>
+        
+        <div class="step warning">
+            <h3>⚠️ Problème détecté</h3>
+            <p>Vous rencontrez des erreurs d'authentification. Suivez ces étapes pour résoudre le problème.</p>
+        </div>
+
+        <div class="step">
+            <h3>Étape 1 : Effacer le cache du navigateur</h3>
+            <p><strong>Pour Chrome/Edge :</strong></p>
+            <ol>
+                <li>Appuyez sur <code>Ctrl + Shift + Delete</code></li>
+                <li>Sélectionnez "Tout" dans la période</li>
+                <li>Cochez "Cookies et autres données de site" et "Images et fichiers en cache"</li>
+                <li>Cliquez sur "Effacer les données"</li>
+            </ol>
+            <p><strong>OU utilisez le bouton ci-dessous :</strong></p>
+            <button onclick="clearCacheAndReload()">🗑️ Effacer le cache et recharger</button>
+        </div>
+
+        <div class="step">
+            <h3>Étape 2 : Désinscrire le Service Worker</h3>
+            <button onclick="unregisterServiceWorker()">🔄 Désinscrire le Service Worker</button>
+            <p id="sw-status"></p>
+        </div>
+
+        <div class="step">
+            <h3>Étape 3 : Tester la session</h3>
+            <button onclick="testSession()">🔍 Tester la session</button>
+            <div id="session-result" style="margin-top: 10px;"></div>
+        </div>
+
+        <div class="step">
+            <h3>Étape 4 : Se reconnecter</h3>
+            <p>Une fois le cache effacé :</p>
+            <ol>
+                <li>Fermez TOUS les onglets de Medical Distribution</li>
+                <li>Ouvrez un nouvel onglet</li>
+                <li>Allez sur <a href="login.php">http://localhost/Medicale/login.php</a></li>
+                <li>Connectez-vous à nouveau</li>
+            </ol>
+            <button onclick="goToLogin()">🔐 Aller à la page de connexion</button>
+        </div>
+
+        <div class="step success" id="success">
+            <h3>✅ Opérations terminées</h3>
+            <p>Le cache a été effacé. Vous pouvez maintenant vous reconnecter.</p>
+        </div>
+    </div>
+
+    <script>
+        async function clearCacheAndReload() {
+            try {
+                if ('caches' in window) {
+                    const cacheNames = await caches.keys();
+                    await Promise.all(cacheNames.map(name => caches.delete(name)));
+                    console.log('Cache effacé');
+                }
+                
+                localStorage.clear();
+                sessionStorage.clear();
+                
+                document.getElementById('success').style.display = 'block';
+                
+                setTimeout(() => {
+                    window.location.href = 'login.php';
+                }, 2000);
+            } catch (error) {
+                alert('Erreur lors de l\'effacement du cache: ' + error.message);
+            }
+        }
+
+        async function unregisterServiceWorker() {
+            const statusEl = document.getElementById('sw-status');
+            try {
+                if ('serviceWorker' in navigator) {
+                    const registrations = await navigator.serviceWorker.getRegistrations();
+                    for (let registration of registrations) {
+                        await registration.unregister();
+                    }
+                    statusEl.innerHTML = '<span style="color: green;">✅ Service Worker désinscrit avec succès</span>';
+                } else {
+                    statusEl.innerHTML = '<span style="color: orange;">⚠️ Service Worker non supporté</span>';
+                }
+            } catch (error) {
+                statusEl.innerHTML = '<span style="color: red;">❌ Erreur: ' + error.message + '</span>';
+            }
+        }
+
+        async function testSession() {
+            const resultEl = document.getElementById('session-result');
+            resultEl.innerHTML = '<p>⏳ Test en cours...</p>';
+            
+            try {
+                const response = await fetch('test_session.php');
+                const data = await response.json();
+                
+                let html = '<div style="background: #f4f4f4; padding: 10px; border-radius: 5px; margin-top: 10px;">';
+                html += '<strong>Résultat du test :</strong><br>';
+                html += 'Session active: ' + (data.session_status === 2 ? '✅ Oui' : '❌ Non') + '<br>';
+                html += 'Session ID: ' + (data.session_id || 'Aucun') + '<br>';
+                html += 'Connecté: ' + (data.is_logged_in ? '✅ Oui' : '❌ Non') + '<br>';
+                
+                if (data.is_logged_in) {
+                    html += '<span style="color: green; font-weight: bold;">✅ Vous êtes connecté!</span><br>';
+                    html += '<button onclick="window.location.href=\'discussions.php\'" style="margin-top: 10px; padding: 10px; background: #7AC143; color: white; border: none; border-radius: 5px; cursor: pointer;">Aller aux discussions</button>';
+                } else {
+                    html += '<span style="color: red; font-weight: bold;">❌ Vous n\'êtes pas connecté</span><br>';
+                    html += '<button onclick="window.location.href=\'login.php\'" style="margin-top: 10px; padding: 10px; background: #7AC143; color: white; border: none; border-radius: 5px; cursor: pointer;">Se connecter</button>';
+                }
+                html += '</div>';
+                
+                resultEl.innerHTML = html;
+            } catch (error) {
+                resultEl.innerHTML = '<p style="color: red;">❌ Erreur: ' + error.message + '</p>';
+            }
+        }
+
+        function goToLogin() {
+            window.location.href = 'login.php';
+        }
+    </script>
+</body>
+</html>

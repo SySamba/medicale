@@ -23,11 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = $stmt->fetch();
         
         if ($user && password_verify($password, $user['password'])) {
+            // Détruire l'ancienne session et en créer une nouvelle pour éviter le mélange de données
+            session_unset();
+            session_destroy();
+            session_start();
+            session_regenerate_id(true);
+            
             $_SESSION['user_id'] = $user['id'];
             $_SESSION['nom'] = $user['nom'];
             $_SESSION['prenom'] = $user['prenom'];
             $_SESSION['email'] = $user['email'];
             $_SESSION['role'] = $user['role'];
+            $_SESSION['login_time'] = time();
             
             $db->query(
                 "UPDATE users SET derniere_connexion = NOW() WHERE id = ?",

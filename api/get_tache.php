@@ -1,6 +1,6 @@
 <?php
 require_once '../config/config.php';
-requireLogin();
+requireLoginAPI();
 
 header('Content-Type: application/json');
 
@@ -19,6 +19,17 @@ if ($tache_id) {
     ", [$tache_id])->fetch();
     
     if ($tache) {
+        // Récupérer les pièces jointes
+        $pieces_jointes = $db->query("
+            SELECT pj.*, u.nom as uploader_nom, u.prenom as uploader_prenom
+            FROM taches_pieces_jointes pj
+            LEFT JOIN users u ON pj.uploaded_by = u.id
+            WHERE pj.tache_id = ?
+            ORDER BY pj.date_upload DESC
+        ", [$tache_id])->fetchAll();
+        
+        $tache['pieces_jointes'] = $pieces_jointes;
+        
         echo json_encode(['success' => true, 'tache' => $tache]);
     } else {
         echo json_encode(['success' => false, 'message' => 'Tâche non trouvée']);

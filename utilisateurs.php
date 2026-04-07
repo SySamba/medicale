@@ -674,6 +674,18 @@ function deleteUser(userId) {
         form.submit();
     }
 }
+
+// Actualisation automatique toutes les 10 secondes
+setInterval(function() {
+    fetch('api/check_updates.php?type=users')
+        .then(response => response.json())
+        .then(data => {
+            if (data.hasUpdates) {
+                location.reload();
+            }
+        })
+        .catch(err => console.log('Auto-refresh error:', err));
+}, 10000);
 </script>
 
 <?php include 'includes/footer.php'; ?>

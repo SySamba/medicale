@@ -1,5 +1,13 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Cache-Control: post-check=0, pre-check=0', false);
+header('Pragma: no-cache');
+header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');
+header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT');
 
 date_default_timezone_set('Europe/Paris');
 
@@ -25,6 +33,15 @@ function requireLogin() {
     }
 }
 
+function requireLoginAPI() {
+    if (!isLoggedIn()) {
+        header('Content-Type: application/json');
+        http_response_code(401);
+        echo json_encode(['success' => false, 'message' => 'Non authentifié', 'redirect' => BASE_URL . 'login.php']);
+        exit();
+    }
+}
+
 function hasRole($role) {
     return isset($_SESSION['role']) && $_SESSION['role'] === $role;
 }
@@ -35,12 +52,53 @@ function hasPermission($permission) {
     }
     
     $permissions = [
-        'administrateur' => ['all'],
-        'responsable' => ['view_all', 'manage_team', 'view_reports'],
-        'employe' => ['view_own', 'update_own']
+        'administrateur' => [
+            'all',
+            'manage_users',
+            'view_all_tasks',
+            'create_tasks',
+            'edit_all_tasks',
+            'delete_tasks',
+            'view_all_meetings',
+            'create_meetings',
+            'edit_meetings',
+            'delete_meetings',
+            'view_all_absences',
+            'manage_absences',
+            'view_reports',
+            'view_performance',
+            'manage_formations',
+            'view_all_discussions'
+        ],
+        'responsable' => [
+            'view_all_tasks',
+            'create_tasks',
+            'edit_all_tasks',
+            'view_all_meetings',
+            'create_meetings',
+            'edit_meetings',
+            'view_all_absences',
+            'manage_absences',
+            'view_reports',
+            'view_performance',
+            'view_discussions',
+            'create_discussions',
+            'view_all_discussions'
+        ],
+        'employe' => [
+            'view_own_tasks',
+            'update_own_tasks',
+            'view_formations',
+            'view_discussions',
+            'create_discussions'
+        ]
     ];
     
     $userRole = $_SESSION['role'];
+    
+    if (!isset($permissions[$userRole])) {
+        return false;
+    }
     
     if (in_array('all', $permissions[$userRole])) {
         return true;

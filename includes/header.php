@@ -1,6 +1,29 @@
+<?php
+// Désactiver le cache du navigateur - IMPORTANT pour éviter le mélange de sessions
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private');
+header('Cache-Control: post-check=0, pre-check=0', false);
+header('Pragma: no-cache');
+header('Expires: Mon, 26 Jul 1997 05:00:00 GMT');
+header('Vary: Cookie');
+
+// Recharger les données utilisateur depuis la base de données pour éviter les données obsolètes
+if (isset($_SESSION['user_id'])) {
+    $db_header = new Database();
+    $user_data = $db_header->query("SELECT id, nom, prenom, email, role FROM users WHERE id = ?", [$_SESSION['user_id']])->fetch();
+    if ($user_data) {
+        $_SESSION['nom'] = $user_data['nom'];
+        $_SESSION['prenom'] = $user_data['prenom'];
+        $_SESSION['email'] = $user_data['email'];
+        $_SESSION['role'] = $user_data['role'];
+    }
+}
+?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#7AC143">
@@ -13,7 +36,51 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/style.css?v=<?php echo time(); ?>">
+    
+    <style>
+    /* Styles pour les notifications */
+    .notification-dropdown {
+        box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        border: none;
+        border-radius: 8px;
+    }
+    .notification-item {
+        transition: background-color 0.2s ease;
+    }
+    .notification-item:hover {
+        background-color: #f8f9fa !important;
+    }
+    .notification-item.bg-light-blue {
+        background-color: #e3f2fd !important;
+    }
+    .notification-title {
+        line-height: 1.3;
+        word-break: break-word;
+    }
+    .notification-message {
+        line-height: 1.4;
+        margin: 0;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        white-space: normal !important;
+        max-width: 100%;
+    }
+    .notification-content {
+        max-width: calc(100% - 50px);
+        overflow: hidden;
+    }
+    .notification-footer a {
+        text-decoration: none;
+        font-weight: 500;
+    }
+    .notification-footer a:hover {
+        text-decoration: underline;
+    }
+    .icon-circle {
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    </style>
     
     <?php if (isset($extra_css)): ?>
         <?php foreach ($extra_css as $css): ?>
@@ -38,11 +105,17 @@
                     <i class="far fa-bell"></i>
                     <span class="badge badge-warning navbar-badge" id="notif-count">0</span>
                 </a>
-                <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right" style="max-height: 400px; overflow-y: auto;">
-                    <span class="dropdown-item dropdown-header">Notifications</span>
-                    <div class="dropdown-divider"></div>
-                    <div id="notification-list">
-                        <a href="#" class="dropdown-item text-center text-muted">Chargement...</a>
+                <div class="dropdown-menu dropdown-menu-right notification-dropdown" style="width: 320px; max-height: 500px; overflow: hidden; padding: 0;">
+                    <div class="notification-header d-flex justify-content-between align-items-center px-3 py-2 bg-light border-bottom">
+                        <strong><i class="fas fa-bell mr-2"></i>Notifications</strong>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="markAllNotificationsRead(event)" title="Marquer tout comme lu">
+                            <i class="fas fa-check-double"></i>
+                        </button>
+                    </div>
+                    <div id="notification-list" style="max-height: 400px; overflow-y: auto;">
+                        <div class="text-center py-4 text-muted">
+                            <i class="fas fa-spinner fa-spin"></i> Chargement...
+                        </div>
                     </div>
                 </div>
             </li>
@@ -89,34 +162,40 @@
                     </li>
                     
                     <li class="nav-item">
+                        <a href="<?php echo BASE_URL; ?>pointage.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'pointage.php' ? 'active' : ''; ?>">
+                            <i class="nav-icon fas fa-clock"></i>
+                            <p>Pointage</p>
+                        </a>
+                    </li>
+                    
+                    <?php if (hasPermission('view_all_meetings')): ?>
+                    <li class="nav-item">
                         <a href="<?php echo BASE_URL; ?>reunions.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'reunions.php' ? 'active' : ''; ?>">
                             <i class="nav-icon fas fa-calendar-alt"></i>
                             <p>Réunions</p>
                         </a>
                     </li>
+                    <?php endif; ?>
                     
-                    <li class="nav-item">
-                        <a href="<?php echo BASE_URL; ?>formations.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'formations.php' ? 'active' : ''; ?>">
-                            <i class="nav-icon fas fa-graduation-cap"></i>
-                            <p>Formations</p>
-                        </a>
-                    </li>
-                    
+                    <?php if (hasPermission('view_discussions')): ?>
                     <li class="nav-item">
                         <a href="<?php echo BASE_URL; ?>discussions.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'discussions.php' ? 'active' : ''; ?>">
                             <i class="nav-icon fas fa-comments"></i>
-                            <p>Discussions</p>
+                            <p>Discussions <span class="badge badge-success right" id="sidebar-msg-count" style="display: none;">0</span></p>
                         </a>
                     </li>
+                    <?php endif; ?>
                     
+                    <?php if (hasPermission('view_all_absences')): ?>
                     <li class="nav-item">
                         <a href="<?php echo BASE_URL; ?>absences.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'absences.php' ? 'active' : ''; ?>">
                             <i class="nav-icon fas fa-calendar-times"></i>
                             <p>Absences & Retards</p>
                         </a>
                     </li>
+                    <?php endif; ?>
                     
-                    <?php if (hasPermission('view_reports')): ?>
+                    <?php if (hasPermission('view_performance')): ?>
                     <li class="nav-item">
                         <a href="<?php echo BASE_URL; ?>performance.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'performance.php' ? 'active' : ''; ?>">
                             <i class="nav-icon fas fa-chart-line"></i>
@@ -125,7 +204,7 @@
                     </li>
                     <?php endif; ?>
                     
-                    <?php if (hasRole('administrateur')): ?>
+                    <?php if (hasPermission('manage_users')): ?>
                     <li class="nav-item">
                         <a href="<?php echo BASE_URL; ?>utilisateurs.php" class="nav-link <?php echo basename($_SERVER['PHP_SELF']) == 'utilisateurs.php' ? 'active' : ''; ?>">
                             <i class="nav-icon fas fa-users"></i>

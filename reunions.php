@@ -2,6 +2,11 @@
 require_once 'config/config.php';
 requireLogin();
 
+if (!hasPermission('view_all_meetings')) {
+    setFlashMessage('Accès non autorisé', 'error');
+    redirect('index.php');
+}
+
 $page_title = 'Gestion des réunions';
 $db = new Database();
 
@@ -96,6 +101,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         
         echo json_encode(['success' => true]);
         exit;
+    }
+    
+    // Ajouter/modifier un compte rendu (admin et responsable uniquement)
+    if ($action === 'save_compte_rendu' && (hasPermission('view_all_meetings'))) {
+        $reunion_id = (int)$_POST['reunion_id'];
+        $compte_rendu = sanitize($_POST['compte_rendu']);
+        $decisions = sanitize($_POST['decisions'] ?? '');
+        $actions_suivre = sanitize($_POST['actions_suivre'] ?? '');
+        
+        $db->query(
+            "UPDATE reunions SET compte_rendu = ?, decisions = ?, actions_suivre = ?, compte_rendu_par = ?, compte_rendu_date = NOW() WHERE id = ?",
+            [$compte_rendu, $decisions, $actions_suivre, $user_id, $reunion_id]
+        );
+        
+        setFlashMessage('Compte rendu enregistré avec succès', 'success');
+        redirect('reunions.php');
     }
 }
 
@@ -268,6 +289,11 @@ include 'includes/header.php';
                                             <button class="btn btn-sm btn-info" onclick="viewReunion(<?php echo $reunion['id']; ?>)" title="Voir détails">
                                                 <i class="fas fa-eye"></i>
                                             </button>
+                                            <?php if (hasPermission('view_all_meetings')): ?>
+                                                <button class="btn btn-sm btn-success" onclick="openCompteRendu(<?php echo $reunion['id']; ?>)" title="Compte rendu">
+                                                    <i class="fas fa-file-alt"></i>
+                                                </button>
+                                            <?php endif; ?>
                                             <button class="btn btn-sm btn-warning" onclick="editReunion(<?php echo $reunion['id']; ?>)" title="Modifier">
                                                 <i class="fas fa-edit"></i>
                                             </button>
@@ -589,6 +615,19 @@ function viewReunion(id) {
                 const participants = data.participants;
                 let participantsList = participants.map(p => `<li>${p.prenom} ${p.nom}</li>`).join('');
                 
+                let compteRenduHtml = '';
+                if (r.compte_rendu) {
+                    compteRenduHtml = `
+                        <hr>
+                        <div class="alert alert-success">
+                            <h5><i class="fas fa-file-alt"></i> Compte Rendu</h5>
+                            <p>${r.compte_rendu.replace(/\n/g, '<br>')}</p>
+                            ${r.decisions ? `<h6><i class="fas fa-gavel"></i> Décisions:</h6><p>${r.decisions.replace(/\n/g, '<br>')}</p>` : ''}
+                            ${r.actions_suivre ? `<h6><i class="fas fa-tasks"></i> Actions à suivre:</h6><p>${r.actions_suivre.replace(/\n/g, '<br>')}</p>` : ''}
+                        </div>
+                    `;
+                }
+                
                 document.getElementById('reunionDetails').innerHTML = `
                     <h4>${r.titre}</h4>
                     <p>${r.description || 'Aucune description'}</p>
@@ -600,6 +639,7 @@ function viewReunion(id) {
                     <pre>${r.ordre_du_jour || 'Non défini'}</pre>
                     <p><strong>Participants:</strong></p>
                     <ul>${participantsList}</ul>
+                    ${compteRenduHtml}
                 `;
                 const modal = new bootstrap.Modal(document.getElementById('viewReunionModal'));
                 modal.show();
@@ -646,6 +686,73 @@ function deleteReunion(id) {
         }).then(() => location.reload());
     }
 }
+
+function openCompteRendu(id) {
+    fetch('api/get_reunion.php?id=' + id)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const r = data.reunion;
+                document.getElementById('cr_reunion_id').value = r.id;
+                document.getElementById('cr_titre').textContent = r.titre;
+                document.getElementById('cr_compte_rendu').value = r.compte_rendu || '';
+                document.getElementById('cr_decisions').value = r.decisions || '';
+                document.getElementById('cr_actions_suivre').value = r.actions_suivre || '';
+                
+                const modal = new bootstrap.Modal(document.getElementById('compteRenduModal'));
+                modal.show();
+            }
+        });
+}
+
+// Actualisation automatique toutes les 10 secondes
+setInterval(function() {
+    // Vérifier s'il y a des mises à jour
+    fetch('api/check_updates.php?type=reunions')
+        .then(response => response.json())
+        .then(data => {
+            if (data.hasUpdates) {
+                location.reload();
+            }
+        })
+        .catch(err => console.log('Auto-refresh error:', err));
+}, 10000);
 </script>
+
+<!-- Modal Compte Rendu -->
+<div class="modal fade" id="compteRenduModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-file-alt"></i> Compte Rendu - <span id="cr_titre"></span></h5>
+                <button type="button" class="close text-white" data-bs-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <form method="POST">
+                <input type="hidden" name="action" value="save_compte_rendu">
+                <input type="hidden" name="reunion_id" id="cr_reunion_id">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label><i class="fas fa-clipboard"></i> Compte rendu de la réunion *</label>
+                        <textarea name="compte_rendu" id="cr_compte_rendu" class="form-control" rows="6" required placeholder="Résumé des discussions, points abordés..."></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label><i class="fas fa-gavel"></i> Décisions prises</label>
+                        <textarea name="decisions" id="cr_decisions" class="form-control" rows="4" placeholder="Liste des décisions prises lors de la réunion..."></textarea>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label><i class="fas fa-tasks"></i> Actions à suivre</label>
+                        <textarea name="actions_suivre" id="cr_actions_suivre" class="form-control" rows="4" placeholder="Actions à entreprendre, responsables, délais..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Enregistrer le compte rendu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <?php include 'includes/footer.php'; ?>
